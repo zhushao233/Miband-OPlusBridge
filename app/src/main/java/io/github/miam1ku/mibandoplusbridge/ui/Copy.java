@@ -49,6 +49,11 @@ public final class Copy {
     public static final String SETTINGS_GUIDE = "使用说明";
     public static final String SETTINGS_GUIDE_SUMMARY = "首次设置与日常使用";
     public static final String SETTINGS_ABOUT = "关于";
+    public static final String ABOUT_COMMUNITY = "社区";
+    public static final String TELEGRAM_CHANNEL = "加入 Telegram 频道";
+    public static final String TELEGRAM_CHANNEL_SUMMARY = "获取版本动态与使用交流";
+    public static final String TELEGRAM_CHANNEL_URL = "https://t.me/OplusBridgeOfNeve";
+    public static final String TELEGRAM_CHANNEL_FALLBACK = "请先安装浏览器或 Telegram，再点一次。";
 
     public static final String EFFECTS_TITLE = "凝光视效";
     public static final String EFFECTS_CAPTION =

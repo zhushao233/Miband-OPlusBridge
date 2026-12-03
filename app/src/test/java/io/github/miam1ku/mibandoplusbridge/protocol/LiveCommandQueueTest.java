@@ -77,6 +77,93 @@ public final class LiveCommandQueueTest {
         }
     }
 
+    @Test public void rawAivsWriteRetiresItsLateTransportAck() throws Exception {
+        BlockingQueue<Integer> rawWrites = new LinkedBlockingQueue<>();
+        BlockingQueue<Integer> commandWrites = new LinkedBlockingQueue<>();
+        try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS,
+                (sequence, command) -> commandWrites.add(sequence),
+                (sequence, payload) -> rawWrites.add(sequence))) {
+            var raw = queue.sendRaw(new byte[] {(byte) 0x08, 0x0e});
+            Integer rawSequence = rawWrites.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+            assertNotNull(rawSequence);
+            queue.onRawWritten(rawSequence);
+            await(raw);
+
+            queue.onAck(rawSequence);
+            assertEquals(1, queue.swallowedRetiredRawAcks());
+
+            var next = queue.send(command(3, 1));
+            Integer nextSequence = commandWrites.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+            assertNotNull(nextSequence);
+            assertFalse(nextSequence.equals(rawSequence));
+            queue.onAck(rawSequence);
+            assertFalse(next.toCompletableFuture().isDone());
+            queue.onAck(nextSequence);
+            await(next);
+        }
+    }
+
+    @Test public void rawAivsCountsAReplacedNotificationAtCapacity() throws Exception {
+        BlockingQueue<Integer> commandWrites = new LinkedBlockingQueue<>();
+        BlockingQueue<Integer> rawWrites = new LinkedBlockingQueue<>();
+        CountDownLatch gate = new CountDownLatch(1);
+        try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS,
+                (sequence, command) -> {
+                    commandWrites.add(sequence);
+                    gate.await(WAIT_SECONDS, TimeUnit.SECONDS);
+                },
+                (sequence, payload) -> rawWrites.add(sequence))) {
+            var first = queue.send(command(3, 0));
+            assertNotNull(commandWrites.poll(WAIT_SECONDS, TimeUnit.SECONDS));
+            for (int i = 1; i < 63; i++) queue.send(command(3, i));
+            var notification = queue.send(notification(1));
+            var raw = queue.sendRaw(new byte[] {(byte) 0x08, 0x0e});
+
+            assertEquals(1, queue.droppedNotificationsForRaw());
+            assertFailure(notification, Throwable.class);
+
+            gate.countDown();
+            Integer rawSequence = rawWrites.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+            assertNotNull(rawSequence);
+            queue.onRawWritten(rawSequence);
+            await(raw);
+            assertFalse(first.toCompletableFuture().isDone());
+        } finally {
+            gate.countDown();
+        }
+    }
+
+    @Test public void rawProtocolFailureFailsOnlyThatWriteAndKeepsTheQueueUsable()
+            throws Exception {
+        BlockingQueue<Integer> commandWrites = new LinkedBlockingQueue<>();
+        try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS,
+                (sequence, command) -> commandWrites.add(sequence),
+                (sequence, payload) -> {
+                    throw new SppDiagnosticClient.Failure("AIVS_EXCEEDS_NEGOTIATED_SIZE");
+                })) {
+            var raw = queue.sendRaw(new byte[] {(byte) 0x08, 0x0e});
+            assertFailure(raw, SppDiagnosticClient.Failure.class);
+
+            var next = queue.send(command(3, 1));
+            Integer nextSequence = commandWrites.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+            assertNotNull("A failed raw validation must release its sequence", nextSequence);
+            queue.onAck(nextSequence);
+            await(next);
+        }
+    }
+
+    @Test public void rawIoFailureStillClosesTheTransport() throws Exception {
+        try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS,
+                (sequence, command) -> { },
+                (sequence, payload) -> {
+                    throw new IOException("test raw disconnect");
+                })) {
+            var raw = queue.sendRaw(new byte[] {(byte) 0x08, 0x0e});
+            assertFailed(raw);
+            assertFailed(queue.send(command(3, 1)));
+        }
+    }
+
     @Test public void ackRegisteredBeforeWriteCanArriveInsideSender() throws Exception {
         AtomicReference<LiveCommandQueue> owner = new AtomicReference<>();
         try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS, (sequence, outgoing) -> {
