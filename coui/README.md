@@ -18,7 +18,8 @@ PR #12（模糊顶栏 / 大标题折叠 / 底栏材质）修改了以下文件�
   —— 新增 `setCollapsedFraction()`，供 Android View 宿主按正文滚动直接同步折叠位置。
 
 `coui-tab/` 不是上游模块，是本仓库的 Android View 宿主层（顶栏、底栏、确认框），
-同步 `coui/` 时不受影响。
+同步 `coui/` 时不受影响。旧的独立返回按钮宿主 `CouiBackButtonView` 已删除，
+返回按钮由 `CouiTopBarView` 内置，避免再维护一份重复的抓帧逻辑。
 
 ## 上游链接
 

@@ -237,13 +237,20 @@ private data class BackdropElement(
     override fun create() = BackdropNode(backdrop, composite)
 
     override fun update(node: BackdropNode) {
-        if (node.backdrop === backdrop) return
-        val coordinates = node.backdrop.coordinates
-        CouiRenderDiagnostics.detachSource(node.backdrop)
-        node.backdrop.detach()
-        node.backdrop = backdrop
-        backdrop.coordinates = coordinates
-        if (node.isAttached) CouiRenderDiagnostics.attachSource(backdrop) { node.invalidateDraw() }
+        val backdropChanged = node.backdrop !== backdrop
+        val compositeChanged = node.composite != composite
+        node.composite = composite
+        if (backdropChanged) {
+            val coordinates = node.backdrop.coordinates
+            CouiRenderDiagnostics.detachSource(node.backdrop)
+            node.backdrop.detach()
+            node.backdrop = backdrop
+            backdrop.coordinates = coordinates
+            if (node.isAttached) {
+                CouiRenderDiagnostics.attachSource(backdrop) { node.invalidateDraw() }
+            }
+        }
+        if (backdropChanged || compositeChanged) node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -253,7 +260,7 @@ private data class BackdropElement(
 
 private class BackdropNode(
     var backdrop: CouiBackdrop,
-    private val composite: Boolean,
+    var composite: Boolean,
 ) : Modifier.Node(), DrawModifierNode,
     GlobalPositionAwareModifierNode, ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnWindowFocusChangeListener {
     private var observer: ViewTreeObserver? = null

@@ -310,6 +310,7 @@ class CouiTabBarView @JvmOverloads constructor(
      * reads the same frame the user sees instead of a deferred snapshot.
      */
     fun captureBackdropNow() {
+        if (visibility != View.VISIBLE) return
         if (capturing) return
         capturing = true
         try {
@@ -344,6 +345,7 @@ class CouiTabBarView @JvmOverloads constructor(
     }
 
     private fun captureBackdrop() {
+        if (visibility != View.VISIBLE) return
         if (!isAttachedToWindow || !backdropSource.isAttachedToWindow) return
         val width = width
         val height = height

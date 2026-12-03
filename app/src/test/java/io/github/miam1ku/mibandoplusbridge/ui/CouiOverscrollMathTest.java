@@ -31,4 +31,11 @@ public final class CouiOverscrollMathTest {
         assertEquals(CouiNestedScrollView.impactForVelocity(6_000f, DENSITY),
                 CouiNestedScrollView.impactForVelocity(-6_000f, DENSITY), 0.0001f);
     }
+
+    @Test public void fastSwipeNeedsBothSpeedAndShortDuration() {
+        float fast = 1_200f * DENSITY;
+        assertTrue(CouiNestedScrollView.isFastSwipe(200L, fast, DENSITY));
+        assertTrue(!CouiNestedScrollView.isFastSwipe(200L, 300f * DENSITY, DENSITY));
+        assertTrue(!CouiNestedScrollView.isFastSwipe(900L, fast, DENSITY));
+    }
 }

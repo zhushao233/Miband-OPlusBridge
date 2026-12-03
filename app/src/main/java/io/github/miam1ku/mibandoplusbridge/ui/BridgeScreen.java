@@ -40,7 +40,9 @@ import com.itos.coui.host.CouiSwitchView;
 import com.itos.coui.host.CouiTabBarView;
 import com.itos.coui.host.CouiTopBarView;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared HiMiuix layout for every bridge screen.
@@ -77,6 +79,7 @@ public final class BridgeScreen {
     private final MiuixFillView pageHost;
     private final FrameLayout pageFrame;
     private final List<LinearLayout> pages = new ArrayList<>();
+    private final Map<LinearLayout, Boolean> largeTitlePages = new IdentityHashMap<>();
     private LinearLayout visiblePage;
     private AnimatorSet pageAnimator;
     private int pageAnimationToken;
@@ -173,6 +176,13 @@ public final class BridgeScreen {
         pageFrame.setClipChildren(true);
         pageFrame.setBackgroundResource(surfaceRes(activity));
         pageHost.addView(pageFrame, new LinearLayout.LayoutParams(-1, -2));
+        pageHost.addOnLayoutChangeListener((view, left, top, right, bottom,
+                                            oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (left != oldLeft || top != oldTop
+                    || right != oldRight || bottom != oldBottom) {
+                scroll.markContentDirty();
+            }
+        });
         scroll.addView(pageHost, new NestedScrollView.LayoutParams(-1, -2));
         shell.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
@@ -218,7 +228,7 @@ public final class BridgeScreen {
             screen.applyTopBarPadding();
             screen.bottomClearance = dp(activity, TAB_BAR_CLEARANCE_DP) + bars.bottom;
             for (LinearLayout page : screen.pages) {
-                page.setPadding(0, 0, 0, screen.bottomClearance);
+                screen.applyPagePadding(page);
                 screen.fillPageViewport(page);
             }
             return insets;
@@ -228,16 +238,33 @@ public final class BridgeScreen {
 
     /** Adds a page below the main shell and returns helpers bound to that page. */
     public BridgeScreen page() {
+        return page(false);
+    }
+
+    /**
+     * Adds a page whose chrome mode stays fixed for its lifetime.
+     *
+     * <p>The shared host keeps the compact bar height; large-title pages carry the
+     * expanded/collapsed difference as their own top padding. Switching chrome therefore
+     * never moves content that belongs to another page.</p>
+     */
+    public BridgeScreen page(boolean largeTitle) {
         if (pageFrame == null) throw new IllegalStateException("PAGES_REQUIRE_TABS");
         LinearLayout page = new LinearLayout(activity);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundResource(surfaceRes(activity));
-        page.setPadding(0, 0, 0, bottomClearance);
         page.setVisibility(View.GONE);
         pageFrame.addView(page, new FrameLayout.LayoutParams(-1, -2));
+        largeTitlePages.put(page, largeTitle);
+        applyPagePadding(page);
         page.post(() -> fillPageViewport(page));
         pages.add(page);
         return new BridgeScreen(activity, page);
+    }
+
+    /** Forces the blur hosts to re-sample after non-scrolling content changes. */
+    public void notifyContentChanged() {
+        if (scroll != null) scroll.markContentDirty();
     }
 
     public List<LinearLayout> pages() {
@@ -651,8 +678,26 @@ public final class BridgeScreen {
         // Until the first insets arrive, keep the initial TOP_BAR_HEIGHT_DP fallback instead
         // of overwriting the status-bar height with zero.
         if (body == null || topBar == null || contentInsetTop < 0) return;
+        if (pageHost != null) {
+            // The tabs shell always reserves the compact bar; large pages add the
+            // collapse range themselves so their padding no longer follows the chrome.
+            pageHost.setPadding(contentInsetLeft,
+                    contentInsetTop + topBar.collapsedContentHeightPx(),
+                    contentInsetRight, 0);
+            for (LinearLayout page : pages) {
+                applyPagePadding(page);
+                fillPageViewport(page);
+            }
+            return;
+        }
         body.setPadding(contentInsetLeft, contentInsetTop + topBar.contentHeightPx(),
                 contentInsetRight, contentInsetBottom);
+    }
+
+    private void applyPagePadding(LinearLayout page) {
+        int top = Boolean.TRUE.equals(largeTitlePages.get(page)) && topBar != null
+                ? topBar.collapseRangePx() : 0;
+        page.setPadding(0, top, 0, bottomClearance);
     }
 
     private void clearPredictivePages() {
@@ -661,8 +706,10 @@ public final class BridgeScreen {
     }
 
     private static void configureEdgeToEdge(AppCompatActivity activity) {
-        // WindowInsetsHelper.initialWindowInsetsListener is not needed here: MiuixAppBar has no
-        // remaining call sites under app/src, so this screen owns its own insets handling.
+        // WindowInsetsHelper keeps listeners in a process-wide static set that is only drained
+        // by the decor-view listener installed in initialWindowInsetsListener(). The only
+        // registrants are MiuixAppBar and MiuixBottomNavigatorView, and app/src uses neither,
+        // so this screen can own its insets handling without leaving a dangling consumer.
         Window window = activity.getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
         window.setBackgroundDrawable(new ColorDrawable(ContextCompat.getColor(activity,

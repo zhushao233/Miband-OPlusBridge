@@ -187,6 +187,9 @@ class CouiTopBarView @JvmOverloads constructor(
     fun contentHeightPx(): Int =
         if (largeTitleMode) expandedHeightPx() else collapsedHeightPx()
 
+    /** 紧凑标题占用的正文高度；tabs 宿主用它固定共享页面的顶部留白。 */
+    fun collapsedContentHeightPx(): Int = collapsedHeightPx()
+
     /** 大标题从展开到收起所需的滚动距离。 */
     fun collapseRangePx(): Int =
         (expandedHeightPx() - collapsedHeightPx()).coerceAtLeast(0)
@@ -217,7 +220,9 @@ class CouiTopBarView @JvmOverloads constructor(
         val bars = rootWindowInsets?.getInsets(WindowInsets.Type.systemBars())
         val left = (bars?.left ?: 0).toFloat()
         val top = (bars?.top ?: 0).toFloat()
-        val size = 64f * resources.displayMetrics.density
+        // The compact bar is only 52dp tall; a 64dp square would swallow the first
+        // content row's leading edge.
+        val size = collapsedHeightPx().toFloat()
         return x >= left && x <= left + size && y >= top && y <= top + size
     }
 
@@ -250,6 +255,7 @@ class CouiTopBarView @JvmOverloads constructor(
      * reads the same frame the user sees instead of a deferred snapshot.
      */
     fun captureBackdropNow() {
+        if (visibility != View.VISIBLE) return
         if (capturing) return
         capturing = true
         try {
@@ -269,6 +275,7 @@ class CouiTopBarView @JvmOverloads constructor(
     }
 
     private fun captureBackdrop() {
+        if (visibility != View.VISIBLE) return
         if (!isAttachedToWindow || !backdropSource.isAttachedToWindow) return
         val width = width
         val height = height

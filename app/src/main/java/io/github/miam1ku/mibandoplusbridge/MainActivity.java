@@ -211,9 +211,9 @@ public final class MainActivity extends AppCompatActivity {
         screen = BridgeScreen.attachTabs(this, "主页", R.menu.main_bottom,
                 R.id.tab_device, this::selectTab);
         screen.setSyncAction(this::syncNow);
-        devicePage = screen.page();
-        toolsPage = screen.page();
-        settingsPage = screen.page();
+        devicePage = screen.page(true);
+        toolsPage = screen.page(true);
+        settingsPage = screen.page(true);
         setupPage = screen.page();
         bindingPage = screen.page();
         debugPage = screen.page();
@@ -477,6 +477,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshDevice() {
         if (isDestroyed() || worker.isShutdown()) return;
+        screen.notifyContentChanged();
         updateControls();
         refreshNotices();
         refreshPermissionRows();
@@ -547,6 +548,7 @@ public final class MainActivity extends AppCompatActivity {
             unboundStatusText.setVisibility(visible ? View.VISIBLE : View.GONE);
             unboundStatusText.setText(visible ? message : "");
         }
+        if (screen != null) screen.notifyContentChanged();
     }
 
     private void hideStatus() {
@@ -588,6 +590,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshTools() {
         if (deviceDetailRow == null) return;
+        screen.notifyContentChanged();
         deviceDetailRow.setVisibility(new BandStateRepository(this).isRegistered()
                 ? View.VISIBLE : View.GONE);
     }
@@ -648,6 +651,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshSettingsRows() {
         if (appearanceRow == null) return;
+        screen.notifyContentChanged();
         appearanceRow.setSummary(Copy.SETTINGS_THEME_SUMMARY);
         if (sleepProtectionRow != null) {
             sleepProtectionRow.setSummary(Copy.sleepProtectionSummary(
@@ -1610,6 +1614,7 @@ public final class MainActivity extends AppCompatActivity {
                 main.post(() -> {
                     if (!isDestroyed() && target != null) {
                         target.setText("解锁手机、核对所选设备后再点一次。");
+                        if (screen != null) screen.notifyContentChanged();
                     }
                 });
             }
@@ -1622,6 +1627,7 @@ public final class MainActivity extends AppCompatActivity {
         if (target == null) return;
         if (response == null) {
             target.setText("导入服务正在启动，稍后再点一次。");
+            if (screen != null) screen.notifyContentChanged();
             return;
         }
         String code = response.getString("status", "CREDENTIAL_STORAGE_FAILED");
@@ -1637,6 +1643,7 @@ public final class MainActivity extends AppCompatActivity {
         String captureError = response.getString("captureError", "");
         if (!captureError.isBlank()) text += "\n采集中断：" + captureError;
         target.setText(text);
+        if (screen != null) screen.notifyContentChanged();
         if ("IMPORT_WINDOW_OPEN".equals(code) || "DIAGNOSTIC_WINDOW_OPEN".equals(code)) {
             showStatus(text);
             if (launchHostAfterOpen) {

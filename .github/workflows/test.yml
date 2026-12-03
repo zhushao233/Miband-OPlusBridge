@@ -33,4 +33,4 @@ jobs:
       - name: Upstream reuse targets
         run: python3 scripts/check_upstream.py
       - name: Unit tests
-        run: chmod +x ./gradlew && ./gradlew --no-daemon :app:testDebugUnitTest
+        run: chmod +x ./gradlew && ./gradlew --no-daemon :app:testDebugUnitTest :coui:testDebugUnitTest

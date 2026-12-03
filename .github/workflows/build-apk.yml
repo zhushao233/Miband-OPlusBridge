@@ -46,7 +46,7 @@ jobs:
           OPLUSBAND_KEYSTORE: ${{ runner.temp }}/release.jks
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+          ./gradlew --no-daemon :app:testDebugUnitTest :coui:testDebugUnitTest :app:assembleRelease
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

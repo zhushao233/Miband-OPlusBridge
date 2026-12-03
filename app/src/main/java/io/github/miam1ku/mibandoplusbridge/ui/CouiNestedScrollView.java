@@ -8,6 +8,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import androidx.core.widget.NestedScrollView;
@@ -36,10 +37,10 @@ public final class CouiNestedScrollView extends NestedScrollView {
     private float lastTouchY;
     private long gestureDownTime;
     private float gestureDownY;
-    private boolean edgeDecided;
     private boolean suppressOverscroll;
     private float fastEdgeSpeed;
     private int fastEdgeDirection;
+    private VelocityTracker velocityTracker;
     private float pendingFlingVelocity;
     private float overscroll;
     private int overscrollDirection;
@@ -104,6 +105,7 @@ public final class CouiNestedScrollView extends NestedScrollView {
     /** Marks the page as changed so the next draw refreshes the blur samples. */
     public void markContentDirty() {
         contentDirty = true;
+        postInvalidateOnAnimation();
     }
 
     /** Keeps sampling every frame while a host page animation moves the content. */
@@ -120,15 +122,18 @@ public final class CouiNestedScrollView extends NestedScrollView {
                 lastTouchY = event.getY();
                 gestureDownY = lastTouchY;
                 gestureDownTime = event.getEventTime();
-                edgeDecided = false;
                 suppressOverscroll = false;
                 fastEdgeSpeed = 0f;
                 fastEdgeDirection = 0;
                 pendingFlingVelocity = 0f;
                 overscrollDirection = 0;
+                if (velocityTracker != null) velocityTracker.recycle();
+                velocityTracker = VelocityTracker.obtain();
+                velocityTracker.addMovement(event);
                 cancelSettle();
                 break;
             case MotionEvent.ACTION_MOVE: {
+                if (velocityTracker != null) velocityTracker.addMovement(event);
                 float y = event.getY();
                 float delta = y - lastTouchY;
                 lastTouchY = y;
@@ -137,11 +142,15 @@ public final class CouiNestedScrollView extends NestedScrollView {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (suppressOverscroll && overscroll == 0f && fastEdgeSpeed > 0f) {
-                    impactOverscroll(fastEdgeDirection * impactForVelocity(fastEdgeSpeed * density));
+                if (velocityTracker != null) {
+                    velocityTracker.addMovement(event);
+                    velocityTracker.recycle();
+                    velocityTracker = null;
                 }
-                settleOverscroll();
-                edgeDecided = false;
+                boolean impacted = suppressOverscroll && fastEdgeSpeed > 0f
+                        && impactOverscroll(fastEdgeDirection
+                        * impactForVelocity(fastEdgeSpeed * density));
+                if (!impacted) settleOverscroll();
                 suppressOverscroll = false;
                 fastEdgeSpeed = 0f;
                 fastEdgeDirection = 0;
@@ -158,44 +167,65 @@ public final class CouiNestedScrollView extends NestedScrollView {
      * platform stretch effect is never part of what the bars sample.
      */
     private void updateOverscroll(float delta, long now) {
-        if (overscrollDirection == 0) {
-            int edge = delta > 0f && !canScrollVertically(-1) ? 1
-                    : delta < 0f && !canScrollVertically(1) ? -1 : 0;
-            if (edge == 0) {
-                edgeDecided = false;
-                suppressOverscroll = false;
-                fastEdgeSpeed = 0f;
-                fastEdgeDirection = 0;
+        if (delta == 0f) return;
+        int edge = delta > 0f && !canScrollVertically(-1) ? 1
+                : delta < 0f && !canScrollVertically(1) ? -1 : 0;
+        if (edge == 0) {
+            suppressOverscroll = false;
+            fastEdgeSpeed = 0f;
+            fastEdgeDirection = 0;
+            overscrollDirection = 0;
+            if (overscroll != 0f && settleAnimator == null) settleOverscroll();
+            return;
+        }
+        sendEdgeFeedback();
+        if (fastEdgeDirection != 0 && fastEdgeDirection != edge) {
+            // The finger reversed before release; the pending impulse no longer applies.
+            suppressOverscroll = false;
+            fastEdgeSpeed = 0f;
+            fastEdgeDirection = 0;
+            overscrollDirection = 0;
+            settleOverscroll();
+        }
+        if (!suppressOverscroll) {
+            float speed = signedEdgeSpeedPxPerSecond(now);
+            if (isFastSwipe(now - gestureDownTime, Math.abs(speed), density)
+                    && speed * edge > 0f) {
+                suppressOverscroll = true;
+                fastEdgeSpeed = Math.abs(speed) / density;
+                fastEdgeDirection = edge;
                 return;
             }
-            sendEdgeFeedback();
-            if (!edgeDecided) {
-                long elapsed = now - gestureDownTime;
-                if (elapsed < 32L) return;
-                edgeDecided = true;
-                float speed = Math.abs(lastTouchY - gestureDownY) / elapsed * 1000f / density;
-                if (elapsed <= FAST_SWIPE_MAX_MS && speed >= FAST_SWIPE_MIN_DP_PER_SECOND) {
-                    suppressOverscroll = true;
-                    fastEdgeSpeed = speed;
-                    fastEdgeDirection = edge;
-                    return;
-                }
-            }
-            if (suppressOverscroll) return;
-            overscrollDirection = edge;
         }
+        if (suppressOverscroll) return;
         if ((overscrollDirection > 0 && delta < 0f)
                 || (overscrollDirection < 0 && delta > 0f)) {
             settleOverscroll();
             overscrollDirection = 0;
-            edgeDecided = false;
-            suppressOverscroll = false;
             return;
         }
-        if (suppressOverscroll) return;
+        overscrollDirection = edge;
         float resistance = 1f - Math.min(1f, Math.abs(overscroll) / maxOverscroll);
         float next = overscroll + delta * OVERSCROLL_RATIO * Math.max(0.08f, resistance);
         setOverscroll(Math.max(-maxOverscroll, Math.min(maxOverscroll, next)));
+    }
+
+    /**
+     * VelocityTracker needs a few samples, so the first move falls back to the gesture
+     * average after one frame instead of dropping the displacement entirely.
+     */
+    private float signedEdgeSpeedPxPerSecond(long now) {
+        float velocity = 0f;
+        if (velocityTracker != null) {
+            velocityTracker.computeCurrentVelocity(1000);
+            velocity = velocityTracker.getYVelocity();
+        }
+        long elapsed = now - gestureDownTime;
+        if (elapsed >= 16L) {
+            float average = (lastTouchY - gestureDownY) / elapsed * 1000f;
+            if (Math.abs(average) > Math.abs(velocity)) velocity = average;
+        }
+        return velocity;
     }
 
     private void setOverscroll(float value) {
@@ -248,8 +278,15 @@ public final class CouiNestedScrollView extends NestedScrollView {
         return (14f + 58f * (float) Math.sqrt(fraction)) * density;
     }
 
-    private void impactOverscroll(float target) {
-        if (target == 0f) return;
+    /** True when the gesture is both short and fast enough to deserve an impact rebound. */
+    static boolean isFastSwipe(long elapsedMs, float speedPxPerSecond, float density) {
+        return elapsedMs <= FAST_SWIPE_MAX_MS
+                && speedPxPerSecond / density >= FAST_SWIPE_MIN_DP_PER_SECOND;
+    }
+
+    /** Returns true when an impact animation was started and will settle by itself. */
+    private boolean impactOverscroll(float target) {
+        if (target == 0f) return false;
         cancelSettle();
         impactAnimator = ValueAnimator.ofFloat(overscroll, target);
         impactAnimator.setDuration(80L);
@@ -271,6 +308,7 @@ public final class CouiNestedScrollView extends NestedScrollView {
             }
         });
         impactAnimator.start();
+        return true;
     }
 
     private void settleOverscroll() {
@@ -320,6 +358,10 @@ public final class CouiNestedScrollView extends NestedScrollView {
     @Override
     protected void onDetachedFromWindow() {
         cancelSettle();
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
         setOverscroll(0f);
         super.onDetachedFromWindow();
     }
