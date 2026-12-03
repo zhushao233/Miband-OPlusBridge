@@ -123,6 +123,7 @@ public final class BridgeScreen {
         body.setPadding(0, dp(activity, TOP_BAR_HEIGHT_DP), 0,
                 navigationBarHeight(activity) + dp(activity, 24));
         scroll.addView(body, new NestedScrollView.LayoutParams(-1, -2));
+        markContentDirtyOnLayoutChange(body, scroll);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         CouiTopBarView topBar = new CouiTopBarView(activity, scroll);
@@ -176,13 +177,7 @@ public final class BridgeScreen {
         pageFrame.setClipChildren(true);
         pageFrame.setBackgroundResource(surfaceRes(activity));
         pageHost.addView(pageFrame, new LinearLayout.LayoutParams(-1, -2));
-        pageHost.addOnLayoutChangeListener((view, left, top, right, bottom,
-                                            oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (left != oldLeft || top != oldTop
-                    || right != oldRight || bottom != oldBottom) {
-                scroll.markContentDirty();
-            }
-        });
+        markContentDirtyOnLayoutChange(pageHost, scroll);
         scroll.addView(pageHost, new NestedScrollView.LayoutParams(-1, -2));
         shell.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
@@ -671,6 +666,16 @@ public final class BridgeScreen {
 
     private void sampleBars() {
         if (scroll != null) scroll.sampleContent();
+    }
+
+    private static void markContentDirtyOnLayoutChange(View view, CouiNestedScrollView scroll) {
+        view.addOnLayoutChangeListener((v, left, top, right, bottom,
+                                        oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (left != oldLeft || top != oldTop
+                    || right != oldRight || bottom != oldBottom) {
+                scroll.markContentDirty();
+            }
+        });
     }
 
     /** Keeps the page content below the current top bar mode and window insets. */

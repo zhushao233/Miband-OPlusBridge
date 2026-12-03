@@ -250,7 +250,7 @@ private data class BackdropElement(
                 CouiRenderDiagnostics.attachSource(backdrop) { node.invalidateDraw() }
             }
         }
-        if (backdropChanged || compositeChanged) node.invalidateDraw()
+        if (node.isAttached && (backdropChanged || compositeChanged)) node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {

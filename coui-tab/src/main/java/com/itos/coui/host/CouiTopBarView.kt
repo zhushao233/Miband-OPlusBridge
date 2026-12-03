@@ -221,9 +221,11 @@ class CouiTopBarView @JvmOverloads constructor(
         val left = (bars?.left ?: 0).toFloat()
         val top = (bars?.top ?: 0).toFloat()
         // The compact bar is only 52dp tall; a 64dp square would swallow the first
-        // content row's leading edge.
-        val size = collapsedHeightPx().toFloat()
-        return x >= left && x <= left + size && y >= top && y <= top + size
+        // content row's leading edge. Width still covers the 48dp interactive
+        // button after its 12dp start padding.
+        val height = collapsedHeightPx().toFloat()
+        val width = 60f * resources.displayMetrics.density
+        return x >= left && x <= left + width && y >= top && y <= top + height
     }
 
     override fun onAttachedToWindow() {

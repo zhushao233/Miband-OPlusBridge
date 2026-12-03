@@ -477,7 +477,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshDevice() {
         if (isDestroyed() || worker.isShutdown()) return;
-        screen.notifyContentChanged();
+        if (screen != null) screen.notifyContentChanged();
         updateControls();
         refreshNotices();
         refreshPermissionRows();
@@ -590,7 +590,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshTools() {
         if (deviceDetailRow == null) return;
-        screen.notifyContentChanged();
+        if (screen != null) screen.notifyContentChanged();
         deviceDetailRow.setVisibility(new BandStateRepository(this).isRegistered()
                 ? View.VISIBLE : View.GONE);
     }
@@ -651,7 +651,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshSettingsRows() {
         if (appearanceRow == null) return;
-        screen.notifyContentChanged();
+        if (screen != null) screen.notifyContentChanged();
         appearanceRow.setSummary(Copy.SETTINGS_THEME_SUMMARY);
         if (sleepProtectionRow != null) {
             sleepProtectionRow.setSummary(Copy.sleepProtectionSummary(

@@ -19,6 +19,9 @@ import androidx.core.widget.NestedScrollView;
  * <p>Short pages receive up to {@code collapseRange} of extra scroll range so the large title
  * can fully collapse. This is intentional: a little blank space at the bottom is preferred over
  * a half-collapsed title, and scrolling stops as soon as the title is fully collapsed.</p>
+ *
+ * <p>{@code contentDirty} only requests a redraw; callers must use {@link #markContentDirty()}
+ * so the invalidation is scheduled as well.</p>
  */
 public final class CouiNestedScrollView extends NestedScrollView {
     private static final int COUI_SCROLL_EDGE = 307;
@@ -179,6 +182,7 @@ public final class CouiNestedScrollView extends NestedScrollView {
             return;
         }
         sendEdgeFeedback();
+        if (impactAnimator != null || settleAnimator != null) cancelSettle();
         if (fastEdgeDirection != 0 && fastEdgeDirection != edge) {
             // The finger reversed before release; the pending impulse no longer applies.
             suppressOverscroll = false;
