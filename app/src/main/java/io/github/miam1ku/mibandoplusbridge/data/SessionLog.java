@@ -226,7 +226,8 @@ public final class SessionLog {
                 + "transport-observation.json：最近一次连接的传输参数（SPP/GATT、鉴权分支、RFCOMM）\n"
                 + "captures/*.jsonl：协议消息采集，一行一条，payloadBase64 是原始帧；\n"
                 + "  tx/rx 是方向，capturedAtMs/elapsedRealtimeNs 是宿主时间，receivedAtMs 是模块落盘时间。\n"
-                + "voice-samples/*.raw：仅在“保存原始语音帧”开启时生成，最多 64 KB，\n"
+                + "voice-samples/*.raw：仅在“保存原始语音帧”开启时生成，单个最多 64 KB；\n"
+                + "  开启时保留最近 5 个、合计 256 KB，\n"
                 + "  内含真实录音片段。对外分享前请确认已获得本人同意。\n";
     }
 

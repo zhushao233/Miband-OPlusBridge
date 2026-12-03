@@ -19,6 +19,7 @@ import org.concentus.OpusException;
 final class OpusVoiceActivityDetector implements AutoCloseable {
     private static final int MAX_QUEUED_PACKETS = 2_000;
     private static final int MAX_CONSECUTIVE_DECODE_FAILURES = 100;
+    private static final int MAX_RECREATE_ATTEMPTS = 3;
     /** Measured on the target band; a fixed threshold keeps this PR free of a new setting. */
     private static final double MIN_VOICE_RMS = 200.0;
     private static final int METRICS_FRAME_INTERVAL = 250;
@@ -98,6 +99,7 @@ final class OpusVoiceActivityDetector implements AutoCloseable {
     private void decodeLoop() {
         OpusPcmDecoder decoder = null;
         boolean reportedUnavailable = false;
+        int recreateAttempts = 0;
         try {
             while (true) {
                 byte[] packet = null;
@@ -127,6 +129,13 @@ final class OpusVoiceActivityDetector implements AutoCloseable {
                     rmsMax = 0;
                     nearThresholdFrames = 0;
                     frameMismatchLogged = false;
+                    if (reportedUnavailable
+                            && recreateAttempts < MAX_RECREATE_ATTEMPTS) {
+                        recreateAttempts++;
+                        reportedUnavailable = false;
+                        SessionLog.line(context, "VOICE_VAD retry attempt="
+                                + recreateAttempts);
+                    }
                     if (packet != null) wipe(packet);
                     continue;
                 }

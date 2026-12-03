@@ -133,6 +133,37 @@ public final class LiveCommandQueueTest {
         }
     }
 
+    @Test public void rawProtocolFailureFailsOnlyThatWriteAndKeepsTheQueueUsable()
+            throws Exception {
+        BlockingQueue<Integer> commandWrites = new LinkedBlockingQueue<>();
+        try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS,
+                (sequence, command) -> commandWrites.add(sequence),
+                (sequence, payload) -> {
+                    throw new SppDiagnosticClient.Failure("AIVS_EXCEEDS_NEGOTIATED_SIZE");
+                })) {
+            var raw = queue.sendRaw(new byte[] {(byte) 0x08, 0x0e});
+            assertFailure(raw, SppDiagnosticClient.Failure.class);
+
+            var next = queue.send(command(3, 1));
+            Integer nextSequence = commandWrites.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+            assertNotNull("A failed raw validation must release its sequence", nextSequence);
+            queue.onAck(nextSequence);
+            await(next);
+        }
+    }
+
+    @Test public void rawIoFailureStillClosesTheTransport() throws Exception {
+        try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS,
+                (sequence, command) -> { },
+                (sequence, payload) -> {
+                    throw new IOException("test raw disconnect");
+                })) {
+            var raw = queue.sendRaw(new byte[] {(byte) 0x08, 0x0e});
+            assertFailed(raw);
+            assertFailed(queue.send(command(3, 1)));
+        }
+    }
+
     @Test public void ackRegisteredBeforeWriteCanArriveInsideSender() throws Exception {
         AtomicReference<LiveCommandQueue> owner = new AtomicReference<>();
         try (var queue = new LiveCommandQueue(0, SESSION_TIMEOUT_MS, (sequence, outgoing) -> {

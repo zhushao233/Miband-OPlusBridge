@@ -5,4 +5,9 @@ package io.github.miam1ku.mibandoplusbridge.voice;
 @FunctionalInterface
 public interface VoiceReplySink {
     boolean send(byte[] instruction);
+
+    /** Plaintext AIVS payload budget for the current transport, or zero when it is unknown. */
+    default int payloadLimit() {
+        return 0;
+    }
 }

@@ -110,10 +110,52 @@ public final class VoiceAssistantControllerTest {
         }
     }
 
+    @Test public void replyStaysWithinTheTransportPayloadLimit() throws Exception {
+        List<byte[]> sent = new CopyOnWriteArrayList<>();
+        List<String> failures = new CopyOnWriteArrayList<>();
+        VoiceReplySink sink = new VoiceReplySink() {
+            @Override public boolean send(byte[] instruction) {
+                sent.add(instruction);
+                return true;
+            }
+
+            @Override public int payloadLimit() {
+                return 160;
+            }
+        };
+        try (VoiceAssistantController controller =
+                     controller(new LongReplyClient(), sink, failures)) {
+            VoiceAssistantSettings.Values settings = settings();
+            controller.beginSession(start(), settings);
+            controller.appendAudio(audioBody(), settings);
+            controller.finishCapture("band-end", settings);
+            controller.awaitApiIdleForTest();
+
+            assertFalse(sent.isEmpty());
+            for (byte[] instruction : sent) {
+                assertTrue("AIVS payload exceeded the advertised limit: " + instruction.length,
+                        instruction.length <= 160);
+            }
+            assertTrue(failures.isEmpty());
+        }
+    }
+
     private static VoiceAssistantController controller(VoiceApiClient client,
                                                        List<byte[]> sent,
                                                        List<String> failures) throws Exception {
-        return controller(client, null, sent, failures);
+        return controller(client, sent::add, failures);
+    }
+
+    private static VoiceAssistantController controller(VoiceApiClient client,
+                                                       VoiceReplySink sink,
+                                                       List<String> failures) throws Exception {
+        File historyFile = File.createTempFile("voice-history", ".json");
+        historyFile.delete();
+        historyFile.deleteOnExit();
+        return new VoiceAssistantController(null,
+                sink, null, null,
+                ignored -> { }, ignored -> { }, failures::add,
+                client, new VoiceConversationHistory(historyFile), System::currentTimeMillis);
     }
 
     private static VoiceAssistantController controller(VoiceApiClient client,
@@ -209,6 +251,21 @@ public final class VoiceAssistantControllerTest {
 
         @Override public String chat(VoiceAssistantSettings.Values settings, String prompt) {
             return "你好，有什么可以帮你？";
+        }
+
+        @Override public String chat(VoiceAssistantSettings.Values settings, String prompt,
+                                     String extraSystemContext) {
+            return chat(settings, prompt);
+        }
+    }
+
+    private static final class LongReplyClient implements VoiceApiClient {
+        @Override public String transcribe(VoiceAssistantSettings.Values settings, byte[] audio) {
+            return "你好";
+        }
+
+        @Override public String chat(VoiceAssistantSettings.Values settings, String prompt) {
+            return "这是一段很长的回答。".repeat(60);
         }
 
         @Override public String chat(VoiceAssistantSettings.Values settings, String prompt,

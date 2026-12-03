@@ -63,6 +63,7 @@ public final class SppDiagnosticClient implements AutoCloseable {
     /** The on-wire header is two bytes. The CCM nonce includes this counter and the session key, so counting from 1 again after 0xffff repeats a nonce. */
     private volatile boolean closed;
     private volatile boolean timedOut;
+    private boolean nativeReadyConfirmed;
     private volatile String linkStop;
     private final java.util.concurrent.atomic.AtomicReference<String> closeReason =
             new java.util.concurrent.atomic.AtomicReference<>("caller-close");
@@ -108,6 +109,12 @@ public final class SppDiagnosticClient implements AutoCloseable {
 
     public int notificationPayloadLimit() {
         return liveCommands == null || closed ? 0 : Math.max(0, peerPayloadLimit - 2);
+    }
+
+    /** Plaintext AIVS body budget. Voice instructions require the SPP V2 encrypted channel. */
+    public int aivsPayloadLimit() {
+        return framing == 0 && liveCommands != null && !closed
+                ? Math.max(0, peerPayloadLimit - 2) : 0;
     }
 
     int unsupportedProtobufFrames() {
@@ -951,39 +958,48 @@ public final class SppDiagnosticClient implements AutoCloseable {
      * routing signal; inbound voice frames must be selected by their channel.
      */
     private void writeLiveAivs(int sequence, byte[] payload) throws Exception {
+        boolean sessionOwned = false;
         try {
             if (closed) throw new Failure("CANCELLED");
             if (framing != 0) throw new Failure("AIVS_REQUIRES_SPP_V2");
             if (!authenticated) throw new Failure("ENCRYPTION_STATE_MISMATCH");
             int plainLength = payload.length;
             OwnershipController.beginNativeSession();
-            try {
+            sessionOwned = true;
+            if (!nativeReadyConfirmed) {
                 if (!new OwnershipController(context).nativeReady()) {
                     throw new Failure("NATIVE_OWNERSHIP_LOST");
                 }
-                byte[] cipher = session.encryptV2(payload);
-                if (!commandFitsPayloadLimit(framing, cipher.length, peerPayloadLimit)) {
-                    throw new Failure("AIVS_EXCEEDS_NEGOTIATED_SIZE");
-                }
-                SessionLog.trace(context, "tx aivs seq=" + sequence + " plain=" + plainLength
-                        + " wire=" + cipher.length);
-                sendFrame(SppV2Codec.dataFrame(sequence, SppV2Codec.CHANNEL_PROTOBUF,
-                        SppV2Codec.OPCODE_ENCRYPTED, cipher));
-                // AIVS business type 101 is fire-and-forget on the official path. A completed
-                // encrypted SPP write is the end of the instruction; the queue keeps the raw
-                // sequence retired so its late transport ACK cannot confirm a later command.
-                LiveCommandQueue queue = liveCommands;
-                if (queue != null) queue.onRawWritten(sequence);
-            } finally {
-                OwnershipController.endNativeSession();
+                nativeReadyConfirmed = true;
             }
-        } catch (Exception failure) {
-            linkStop = failure instanceof Failure typed ? typed.code
-                    : failure.getClass().getSimpleName();
-            SessionLog.line(context, "link stop " + linkStop + " reason=aivs-write");
+            byte[] cipher = session.encryptV2(payload);
+            if (!commandFitsPayloadLimit(framing, cipher.length, peerPayloadLimit)) {
+                throw new Failure("AIVS_EXCEEDS_NEGOTIATED_SIZE");
+            }
+            SessionLog.trace(context, "tx aivs seq=" + sequence + " plain=" + plainLength
+                    + " wire=" + cipher.length);
+            sendFrame(SppV2Codec.dataFrame(sequence, SppV2Codec.CHANNEL_PROTOBUF,
+                    SppV2Codec.OPCODE_ENCRYPTED, cipher));
+            // AIVS business type 101 is fire-and-forget on the official path. A completed
+            // encrypted SPP write is the end of the instruction; the queue keeps the raw
+            // sequence retired so its late transport ACK cannot confirm a later command.
+            LiveCommandQueue queue = liveCommands;
+            if (queue != null) queue.onRawWritten(sequence);
+        } catch (java.io.IOException ioFailure) {
+            linkStop = ioFailure.getClass().getSimpleName();
+            SessionLog.line(context, "link stop " + linkStop + " reason=aivs-write-io");
             closeReason.set("aivs-write-failed");
             close();
-            throw failure;
+            throw ioFailure;
+        } catch (Exception failure) {
+            String code = failure instanceof Failure typed ? typed.code
+                    : failure.getClass().getSimpleName();
+            SessionLog.line(context, "VOICE_AIVS_WRITE_FAILED code=" + code
+                    + " seq=" + sequence);
+            if (failure instanceof Failure) throw failure;
+            throw new Failure(code);
+        } finally {
+            if (sessionOwned) OwnershipController.endNativeSession();
         }
     }
 

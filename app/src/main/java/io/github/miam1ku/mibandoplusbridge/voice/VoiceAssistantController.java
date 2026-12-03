@@ -6,12 +6,8 @@ import io.github.miam1ku.mibandoplusbridge.data.SessionLog;
 import io.github.miam1ku.mibandoplusbridge.protocol.SppV2Codec;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.nio.file.Files;
-import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -40,7 +36,7 @@ public final class VoiceAssistantController implements AutoCloseable {
     private static final int MAX_OPUS_PACKETS = 1_600;
     /**
      * Fallback idle timer used when the band stops sending audio without an explicit end.
-     * This is deliberately longer than {@link VoiceActivityState#END_SILENCE_MILLIS} (1200 ms),
+     * This is deliberately longer than {@link VoiceActivityState#END_SILENCE_MILLIS} (1800 ms),
      * which closes a phrase from decoded PCM. Change one and check the other.
      */
     private static final long END_SILENCE_MS = 2_500L;
@@ -502,7 +498,7 @@ public final class VoiceAssistantController implements AutoCloseable {
             String localTimeReply = LocalTimeQuestion.answer(transcript);
             if (localTimeReply != null) {
                 if (!isCurrent(currentGeneration)) return;
-                String compact = VoiceText.compact(localTimeReply, 300);
+                String compact = compactReply(sid, localTimeReply, tts);
                 SessionLog.line(context, "VOICE_LOCAL_TIME replyChars=" + compact.length());
                 if (!sendReply(sid, compact, tts)) {
                     SessionLog.line(context, "VOICE_LOCAL_TIME send-failed");
@@ -573,7 +569,7 @@ public final class VoiceAssistantController implements AutoCloseable {
                 if (isCurrent(currentGeneration)) onFailure.accept("VOICE_REPLY_EMPTY");
                 return;
             }
-            String compact = VoiceText.compact(reply, 300);
+            String compact = compactReply(sid, reply, tts);
             SessionLog.line(context, "VOICE_API complete replyChars=" + compact.length());
             if (!sendReply(sid, compact, tts)) {
                 SessionLog.line(context, "VOICE_ANSWER send-failed");
@@ -662,6 +658,28 @@ public final class VoiceAssistantController implements AutoCloseable {
     }
 
     /**
+     * Keeps the reply within the plaintext AIVS budget advertised by the live transport.
+     * The character cap remains a cheap first pass; UTF-8 and protobuf overhead decide the rest.
+     */
+    private String compactReply(int sid, String reply, boolean tts) {
+        String compact = VoiceText.compact(reply, 300);
+        int limit = replySink.payloadLimit();
+        if (limit <= 0) return compact;
+        while (!compact.isEmpty() && instructionBytes(sid, compact, tts) > limit) {
+            int characters = compact.codePointCount(0, compact.length());
+            if (characters <= 1) return "";
+            compact = VoiceText.compact(compact, characters - 1);
+        }
+        return compact;
+    }
+
+    private static int instructionBytes(int sid, String text, boolean tts) {
+        int bytes = AivsInstructionCodec.toast(sid, text).length;
+        if (tts) bytes = Math.max(bytes, AivsInstructionCodec.tts(sid, text).length);
+        return bytes;
+    }
+
+    /**
      * Queues DialogFinish and reports whether the queue accepted it. The delayed send is not
      * observable by the caller, so its failure is logged here instead of being dropped.
      */
@@ -711,7 +729,7 @@ public final class VoiceAssistantController implements AutoCloseable {
             reply = "手环指令发送中断，请确认手环已连接后再试一次。";
         }
         if (!isCurrent(currentGeneration)) return;
-        String compact = VoiceText.compact(reply, 300);
+        String compact = compactReply(sid, reply, tts);
         if (!compact.isBlank()) sendReply(sid, compact, tts);
         publishAnswer(transcript, compact, VoiceConversationHistory.Kind.WATCH);
     }
@@ -768,19 +786,10 @@ public final class VoiceAssistantController implements AutoCloseable {
 
     private boolean saveDebugSample(byte[] stream, String reason) {
         try {
-            File directory = new File(context.getNoBackupFilesDir(), "voice-samples");
-            if (!directory.isDirectory() && !directory.mkdirs()) return false;
-            File target = new File(directory, String.format(Locale.ROOT,
-                    "voice-%d.raw", System.currentTimeMillis()));
-            int length = Math.min(stream.length, MAX_DEBUG_SAMPLE_BYTES);
-            try (FileOutputStream out = new FileOutputStream(target)) {
-                out.write(stream, 0, length);
-            }
-            try {
-                Files.setPosixFilePermissions(target.toPath(),
-                        EnumSet.of(PosixFilePermission.OWNER_READ,
-                                PosixFilePermission.OWNER_WRITE));
-            } catch (Exception ignored) { }
+            File target = VoiceSampleStore.save(VoiceSampleStore.directory(context), stream,
+                    MAX_DEBUG_SAMPLE_BYTES, System.currentTimeMillis());
+            if (target == null) return false;
+            int length = (int) Math.min(stream.length, target.length());
             SessionLog.line(context, "VOICE_DEBUG_SAMPLE reason=" + reason
                     + " bytes=" + length + " captured=" + stream.length
                     + " truncated=" + (length < stream.length));

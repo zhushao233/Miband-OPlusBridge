@@ -1293,23 +1293,32 @@ public final class BandLiveService extends Service {
         });
         voiceAssistant = new io.github.miam1ku.mibandoplusbridge.voice.VoiceAssistantController(
                 this,
-                instruction -> {
-                    SppDiagnosticClient active = client;
-                    if (active == null) return false;
-                    try {
-                        active.sendAivs(instruction).whenComplete((ignored, error) -> {
-                            if (error != null) {
-                                String code = error.getMessage();
-                                if (code == null || !code.matches("[A-Z][A-Z0-9_]{1,80}")) {
-                                    code = error.getClass().getSimpleName();
+                new io.github.miam1ku.mibandoplusbridge.voice.VoiceReplySink() {
+                    @Override public boolean send(byte[] instruction) {
+                        SppDiagnosticClient active = client;
+                        if (active == null) return false;
+                        try {
+                            active.sendAivs(instruction).whenComplete((ignored, error) -> {
+                                if (error != null) {
+                                    String code = error.getMessage();
+                                    if (code == null
+                                            || !code.matches("[A-Z][A-Z0-9_]{1,80}")) {
+                                        code = error.getClass().getSimpleName();
+                                    }
+                                    io.github.miam1ku.mibandoplusbridge.data.SessionLog.line(
+                                            BandLiveService.this,
+                                            "VOICE_AIVS transport-failed " + code);
                                 }
-                                io.github.miam1ku.mibandoplusbridge.data.SessionLog.line(this,
-                                        "VOICE_AIVS transport-failed " + code);
-                            }
-                        });
-                        return true;
-                    } catch (RuntimeException unavailable) {
-                        return false;
+                            });
+                            return true;
+                        } catch (RuntimeException unavailable) {
+                            return false;
+                        }
+                    }
+
+                    @Override public int payloadLimit() {
+                        SppDiagnosticClient active = client;
+                        return active == null ? 0 : active.aivsPayloadLimit();
                     }
                 },
                 this::executeVoiceWatchCommand,

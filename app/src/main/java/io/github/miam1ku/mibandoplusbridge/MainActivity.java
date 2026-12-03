@@ -1094,8 +1094,9 @@ public final class MainActivity extends AppCompatActivity {
                         + "DeepSeek 或兼容的语音识别服务。");
 
         voiceAssistantCaptureRaw = voiceAssistantPage.switchRow(controls, "保存原始语音帧",
-                "仅用于排查通道格式，最多保存 64 KB 到应用私有目录；默认关闭。");
+                "仅用于排查通道格式，单个文件最多 64 KB；开启时保留最近 5 个、合计 256 KB。");
         voiceAssistantCaptureRaw.setOnStateChangeListener(checked -> true);
+        voiceAssistantPage.outlined(controls, "清理语音样本", this::confirmClearVoiceSamples);
         voiceAssistantPage.filled(controls, "保存语音助手设置", this::saveVoiceAssistantSettings);
         voiceAssistantPage.caption(controls,
                 "对话与转写地址均需以 https:// 开头。两处 API Key 使用 Android Keystore"
@@ -1209,6 +1210,25 @@ public final class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, cleared ? "对话记录已清空" : "记录清理中断，请稍后再试",
                             Toast.LENGTH_SHORT).show();
                 });
+    }
+
+    private void confirmClearVoiceSamples() {
+        CouiConfirmDialog.show(this,
+                "清理语音样本？",
+                "将删除本机保存的调试录音，设置与对话记录保持原样。",
+                Copy.ACTION_CANCEL,
+                "清理",
+                color(R.color.error),
+                UiStyle.contourGlow(this),
+                null,
+                () -> worker.execute(() -> {
+                    int removed = io.github.miam1ku.mibandoplusbridge.voice.VoiceSampleStore
+                            .clear(io.github.miam1ku.mibandoplusbridge.voice.VoiceSampleStore
+                                    .directory(this));
+                    main.post(() -> Toast.makeText(this,
+                            removed > 0 ? "语音样本已清理" : "语音样本目录已是空的",
+                            Toast.LENGTH_SHORT).show());
+                }));
     }
 
     private AppCompatEditText configInput(String hint, int inputType) {

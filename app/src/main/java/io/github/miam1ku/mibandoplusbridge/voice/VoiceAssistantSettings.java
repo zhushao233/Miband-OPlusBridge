@@ -156,6 +156,7 @@ public final class VoiceAssistantSettings {
             return false;
         }
         SharedPreferences prefs = prefs(context);
+        boolean previousCaptureRaw = prefs.getBoolean(KEY_CAPTURE_RAW, false);
         String ciphertext = prefs.getString(KEY_API_KEY_CIPHERTEXT, "");
         String previousChatKey = decrypt(ciphertext);
         boolean chatKeyUnreadable = DECRYPT_FAILED.equals(previousChatKey);
@@ -207,7 +208,11 @@ public final class VoiceAssistantSettings {
         } else {
             editor.putString(KEY_TRANSCRIPTION_MODEL, normalizedTranscription);
         }
-        return editor.commit();
+        boolean saved = editor.commit();
+        if (saved && previousCaptureRaw && !captureRaw) {
+            VoiceSampleStore.clear(VoiceSampleStore.directory(context));
+        }
+        return saved;
     }
 
     static String defaultAsrUrl(VoiceAssistantPreset preset, String baseUrl) {

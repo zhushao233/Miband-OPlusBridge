@@ -11,7 +11,7 @@ final class VoiceActivityState {
      * The controller's separate {@code END_SILENCE_MS = 2500} is the fallback idle timer for a
      * band that stopped streaming. Keep both values consistent when changing either one.
      */
-    static final int END_SILENCE_MILLIS = 1_200;
+    static final int END_SILENCE_MILLIS = 1_800;
 
     enum Event {
         NONE,

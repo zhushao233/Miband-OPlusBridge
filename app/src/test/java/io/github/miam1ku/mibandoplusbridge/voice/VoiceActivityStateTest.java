@@ -20,11 +20,11 @@ public final class VoiceActivityStateTest {
         for (int i = 0; i < 100; i++) assertEquals(NONE, state.observe(false));
     }
 
-    @Test public void endsAfterSpeechAndTwelveHundredMillisecondsOfSilence() {
+    @Test public void endsAfterSpeechAndEighteenHundredMillisecondsOfSilence() {
         VoiceActivityState state = new VoiceActivityState();
         for (int i = 0; i < 8; i++) assertEquals(NONE, state.observe(true));
         assertEquals(START, state.observe(true));
-        for (int i = 0; i < 59; i++) assertEquals(NONE, state.observe(false));
+        for (int i = 0; i < 89; i++) assertEquals(NONE, state.observe(false));
         assertEquals(END, state.observe(false));
         assertEquals(NONE, state.observe(false));
     }
@@ -51,7 +51,7 @@ public final class VoiceActivityStateTest {
         VoiceActivityState state = new VoiceActivityState();
         for (int i = 0; i < 9; i++) state.observe(true);
         VoiceActivityState.Event endpoint = NONE;
-        for (int i = 0; i < 60; i++) endpoint = state.observe(false);
+        for (int i = 0; i < 90; i++) endpoint = state.observe(false);
         assertEquals(END, endpoint);
         for (int i = 0; i < 1_000; i++) assertEquals(NONE, state.observe(false));
     }

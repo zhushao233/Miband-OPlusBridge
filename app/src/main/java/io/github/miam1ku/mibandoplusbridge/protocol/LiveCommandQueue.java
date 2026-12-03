@@ -396,6 +396,18 @@ public final class LiveCommandQueue implements AutoCloseable {
                 }
                 return;
             }
+            if (selected.command == null
+                    && failure instanceof SppDiagnosticClient.Failure rawFailure) {
+                // Protocol validation failed before the frame reached the wire. Release the
+                // sequence for the next instruction instead of quarantining the link.
+                synchronized (lock) {
+                    if (!closed && work.contains(selected)) {
+                        finishLocked(selected, null, rawFailure, false);
+                        scheduleDrainLocked();
+                    }
+                }
+                return;
+            }
             closeWithCode("LIVE_TRANSPORT_WRITE_FAILED");
             return;
         }
@@ -458,12 +470,19 @@ public final class LiveCommandQueue implements AutoCloseable {
     }
 
     private void finishLocked(Work item, XiaomiProto.Command response, Throwable error) {
+        finishLocked(item, response, error, true);
+    }
+
+    private void finishLocked(Work item, XiaomiProto.Command response, Throwable error,
+                              boolean quarantineSequence) {
         work.remove(item);
         if (item.timeout != null) item.timeout.cancel(false);
         if (item.sequence >= 0) {
             pending[item.sequence] = null;
-            if (item.raw != null) retiredRawAck[item.sequence] = true;
-            retiredUntil[item.sequence] = System.nanoTime() + quarantineNanos;
+            if (quarantineSequence) {
+                if (item.raw != null) retiredRawAck[item.sequence] = true;
+                retiredUntil[item.sequence] = System.nanoTime() + quarantineNanos;
+            }
         }
         // User continuation runs after the lock, off the reader and the writer.
         ForkJoinPool.commonPool().execute(() -> {
