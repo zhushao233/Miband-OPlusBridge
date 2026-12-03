@@ -226,12 +226,12 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        screen = BridgeScreen.attachTabs(this, "设备", R.menu.main_bottom,
+        screen = BridgeScreen.attachTabs(this, "主页", R.menu.main_bottom,
                 R.id.tab_device, this::selectTab);
         screen.setSyncAction(this::syncNow);
-        devicePage = screen.page();
-        toolsPage = screen.page();
-        settingsPage = screen.page();
+        devicePage = screen.page(true);
+        toolsPage = screen.page(true);
+        settingsPage = screen.page(true);
         setupPage = screen.page();
         bindingPage = screen.page();
         debugPage = screen.page();
@@ -315,7 +315,7 @@ public final class MainActivity extends AppCompatActivity {
         BridgeScreen target = primaryPage(itemId);
         if (target == null) return;
         screen.setPageChrome(itemId == R.id.tab_tools ? "工具"
-                : itemId == R.id.tab_settings ? "设置" : "设备", false, null);
+                : itemId == R.id.tab_settings ? "设置" : "主页", false, null);
         screen.setTabBarVisible(true);
         screen.checkTab(itemId);
         if (scrollTop) screen.scrollToTop();
@@ -332,11 +332,11 @@ public final class MainActivity extends AppCompatActivity {
 
     private void showSecondaryPage(BridgeScreen page, String title, Runnable onBack) {
         secondaryPage = true;
-        screen.showPage(page.body, PageTransition.FORWARD, true);
         screen.setPageChrome(title, true, () -> {
             showPrimaryTab(currentTabId, true, PageTransition.BACK);
             if (onBack != null) onBack.run();
         });
+        screen.showPage(page.body, PageTransition.FORWARD, true);
         screen.setTabBarVisible(false);
         screen.scrollToTop();
         if (backCallback != null) backCallback.setEnabled(true);
@@ -497,6 +497,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshDevice() {
         if (isDestroyed() || worker.isShutdown()) return;
+        if (screen != null) screen.notifyContentChanged();
         updateControls();
         refreshNotices();
         refreshPermissionRows();
@@ -567,6 +568,7 @@ public final class MainActivity extends AppCompatActivity {
             unboundStatusText.setVisibility(visible ? View.VISIBLE : View.GONE);
             unboundStatusText.setText(visible ? message : "");
         }
+        if (screen != null) screen.notifyContentChanged();
     }
 
     private void hideStatus() {
@@ -581,7 +583,7 @@ public final class MainActivity extends AppCompatActivity {
                 () -> startActivity(new Intent().setClassName(this,
                         "io.github.miam1ku.mibandoplusbridge.integration.BandDetailsInternalActivity")));
         deviceDetailRow.setSummary("已保存历史、日汇总核对");
-        deviceDetailRow.setIcon(rowIcon(R.drawable.ic_tab_device));
+        deviceDetailRow.setIcon(rowIcon(R.drawable.ic_band_top_view));
         MiuixBasicView weather = toolsPage.navRow(links, "天气同步",
                 () -> startActivity(new Intent(this, WeatherActivity.class)));
         weather.setSummary("位置天气、城市关联");
@@ -630,6 +632,7 @@ public final class MainActivity extends AppCompatActivity {
                     : "手环小爱语音转自定义大模型");
         }
         if (deviceDetailRow == null) return;
+        if (screen != null) screen.notifyContentChanged();
         deviceDetailRow.setVisibility(new BandStateRepository(this).isRegistered()
                 ? View.VISIBLE : View.GONE);
     }
@@ -669,7 +672,7 @@ public final class MainActivity extends AppCompatActivity {
             showSecondaryPage(bindingPage, Copy.SETTINGS_BINDING, this::refreshDevice);
         });
         binding.setSummary(Copy.SETTINGS_BINDING_SUMMARY);
-        binding.setIcon(rowIcon(R.drawable.ic_tab_device));
+        binding.setIcon(rowIcon(R.drawable.ic_band_top_view));
         MiuixBasicView debug = settingsPage.navRow(advanced, Copy.SETTINGS_DEBUG, () -> {
             refreshDebugStatus();
             showSecondaryPage(debugPage, Copy.SETTINGS_DEBUG, this::refreshDevice);
@@ -690,6 +693,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void refreshSettingsRows() {
         if (appearanceRow == null) return;
+        if (screen != null) screen.notifyContentChanged();
         appearanceRow.setSummary(Copy.SETTINGS_THEME_SUMMARY);
         if (sleepProtectionRow != null) {
             sleepProtectionRow.setSummary(Copy.sleepProtectionSummary(
@@ -2073,6 +2077,7 @@ public final class MainActivity extends AppCompatActivity {
                 main.post(() -> {
                     if (!isDestroyed() && target != null) {
                         target.setText("解锁手机、核对所选设备后再点一次。");
+                        if (screen != null) screen.notifyContentChanged();
                     }
                 });
             }
@@ -2085,6 +2090,7 @@ public final class MainActivity extends AppCompatActivity {
         if (target == null) return;
         if (response == null) {
             target.setText("导入服务正在启动，稍后再点一次。");
+            if (screen != null) screen.notifyContentChanged();
             return;
         }
         String code = response.getString("status", "CREDENTIAL_STORAGE_FAILED");
@@ -2100,6 +2106,7 @@ public final class MainActivity extends AppCompatActivity {
         String captureError = response.getString("captureError", "");
         if (!captureError.isBlank()) text += "\n采集中断：" + captureError;
         target.setText(text);
+        if (screen != null) screen.notifyContentChanged();
         if ("IMPORT_WINDOW_OPEN".equals(code) || "DIAGNOSTIC_WINDOW_OPEN".equals(code)) {
             showStatus(text);
             if (launchHostAfterOpen) {
