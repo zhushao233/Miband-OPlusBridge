@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -1498,6 +1499,20 @@ public final class MainActivity extends AppCompatActivity {
         header.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
 
         addWithMargins(aboutPage.body, header, 16, 16, 16, 8);
+        aboutPage.heading(Copy.ABOUT_COMMUNITY);
+        LinearLayout community = aboutPage.card();
+        MiuixBasicView telegram = aboutPage.navRow(community, Copy.TELEGRAM_CHANNEL,
+                this::openTelegramChannel);
+        telegram.setSummary(Copy.TELEGRAM_CHANNEL_SUMMARY);
+    }
+
+    private void openTelegramChannel() {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(Copy.TELEGRAM_CHANNEL_URL));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException missing) {
+            Toast.makeText(this, Copy.TELEGRAM_CHANNEL_FALLBACK, Toast.LENGTH_SHORT).show();
+        }
     }
 
     // ---- lifecycle ----
