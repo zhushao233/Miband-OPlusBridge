@@ -38,4 +38,17 @@ public final class CouiOverscrollMathTest {
         assertTrue(!CouiNestedScrollView.isFastSwipe(200L, 300f * DENSITY, DENSITY));
         assertTrue(!CouiNestedScrollView.isFastSwipe(900L, fast, DENSITY));
     }
+
+    @Test public void reversingConsumesOverscrollWithoutInvertingIt() {
+        float reduced = CouiNestedScrollView.consumeOverscroll(50f, -20f);
+        assertTrue(reduced < 50f);
+        assertTrue(reduced > 0f);
+        assertEquals(0f, CouiNestedScrollView.consumeOverscroll(10f, -40f), 0.0001f);
+        assertEquals(0f, CouiNestedScrollView.consumeOverscroll(-10f, 40f), 0.0001f);
+        assertEquals(-39f, CouiNestedScrollView.consumeOverscroll(-50f, 20f), 0.0001f);
+    }
+
+    @Test public void idlePauseKeepsTheDisplacement() {
+        assertEquals(50f, CouiNestedScrollView.consumeOverscroll(50f, 0f), 0.0001f);
+    }
 }

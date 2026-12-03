@@ -178,7 +178,11 @@ public final class CouiNestedScrollView extends NestedScrollView {
             fastEdgeSpeed = 0f;
             fastEdgeDirection = 0;
             overscrollDirection = 0;
-            if (overscroll != 0f && settleAnimator == null) settleOverscroll();
+            // Dragging back toward the content consumes the displacement under the finger.
+            // Never settle here: a pause at the edge must not animate the page away.
+            if (overscroll != 0f && delta * overscroll < 0f) {
+                setOverscroll(consumeOverscroll(overscroll, delta));
+            }
             return;
         }
         sendEdgeFeedback();
@@ -202,12 +206,6 @@ public final class CouiNestedScrollView extends NestedScrollView {
             }
         }
         if (suppressOverscroll) return;
-        if ((overscrollDirection > 0 && delta < 0f)
-                || (overscrollDirection < 0 && delta > 0f)) {
-            settleOverscroll();
-            overscrollDirection = 0;
-            return;
-        }
         overscrollDirection = edge;
         float resistance = 1f - Math.min(1f, Math.abs(overscroll) / maxOverscroll);
         float next = overscroll + delta * OVERSCROLL_RATIO * Math.max(0.08f, resistance);
@@ -286,6 +284,12 @@ public final class CouiNestedScrollView extends NestedScrollView {
     static boolean isFastSwipe(long elapsedMs, float speedPxPerSecond, float density) {
         return elapsedMs <= FAST_SWIPE_MAX_MS
                 && speedPxPerSecond / density >= FAST_SWIPE_MIN_DP_PER_SECOND;
+    }
+
+    /** Dragging back toward the content removes displacement instead of inverting it. */
+    static float consumeOverscroll(float current, float delta) {
+        float next = current + delta * OVERSCROLL_RATIO;
+        return next * current <= 0f ? 0f : next;
     }
 
     /** Returns true when an impact animation was started and will settle by itself. */
