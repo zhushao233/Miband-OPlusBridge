@@ -1,3 +1,6 @@
+> [!CAUTION]
+> 本项目已独立，新功能及后续版本请移步 [Miband-OPlusBridge-Fly](https://github.com/zhushao233/Miband-OPlusBridge-Fly)。
+
 # Miband-OPlusBridge
 
 <img src="icon.png" width="96" alt="Miband-OPlusBridge">
