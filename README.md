@@ -1,5 +1,11 @@
 > [!CAUTION]
-> 本项目已独立，新功能及后续版本请移步 [Miband-OPlusBridge-Fly](https://github.com/zhushao233/Miband-OPlusBridge-Fly)。
+> **本仓库已停止维护，仅作为历史存档保留。**
+>
+> 因与主线的发展方向不合，本仓库现已不再更新，也不再提供问题排查、功能开发或版本支持。请不要继续基于本仓库提交新功能、合并分支或发布新版本。
+>
+> 后续版本与维护请迁移到新仓库 [Miband-OPlusBridge-Fly](https://github.com/zhushao233/Miband-OPlusBridge-Fly)，或回到主线 [Miband-OPlusBridge](https://github.com/MiaM1ku/Miband-OPlusBridge)。
+>
+> 历史提交、版本标签、发布记录、LICENSE 与第三方依赖声明会继续保留，方便追溯和复现旧版本。感谢所有使用者、测试者和贡献者的一路支持。
 
 # Miband-OPlusBridge
 
